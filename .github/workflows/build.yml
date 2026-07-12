@@ -30,11 +30,30 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      # Derive the app version from the pushed tag (v1.2.3 -> 1.2.3). For non-tag
+      # builds (branch pushes, PRs, manual runs) fall back to a CI dev version so
+      # the artifacts are still distinguishable.
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            V="${{ github.ref_name }}"
+            V="${V#v}"
+            echo "number=$V" >> "$GITHUB_OUTPUT"
+            echo "prop=-p:Version=$V" >> "$GITHUB_OUTPUT"
+          else
+            V="0.0.0-ci.${{ github.run_number }}"
+            echo "number=$V" >> "$GITHUB_OUTPUT"
+            echo "prop=-p:Version=$V" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Building version $V"
+
       - name: Restore
         run: dotnet restore src/DietNet/DietNet.csproj
 
       - name: Build
-        run: dotnet build src/DietNet/DietNet.csproj -c Release --no-restore
+        run: dotnet build src/DietNet/DietNet.csproj -c Release --no-restore ${{ steps.version.outputs.prop }}
 
       - name: Publish self-contained single file
         run: >
@@ -44,6 +63,7 @@ jobs:
           --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
+          ${{ steps.version.outputs.prop }}
           -o publish/${{ matrix.name }}
 
       - name: Upload artifact
@@ -67,9 +87,11 @@ jobs:
 
       - name: Zip each platform build
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           cd artifacts
           for dir in */; do
-            zip -r "../${dir%/}.zip" "$dir"
+            name="${dir%/}"
+            zip -r "../${name}-${VERSION}.zip" "$dir"
           done
           cd ..
 
