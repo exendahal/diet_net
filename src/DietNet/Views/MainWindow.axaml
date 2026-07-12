@@ -520,6 +520,13 @@
                             <TextBlock Text="Log" />
                         </StackPanel>
                     </Button>
+
+                    <!-- Version -->
+                    <Border Width="1" Height="16" Margin="4,0" VerticalAlignment="Center"
+                            Background="{DynamicResource BorderStrongBrush}" />
+                    <TextBlock VerticalAlignment="Center" Classes="tertiary" FontSize="11.5"
+                               Text="{Binding AppVersion}"
+                               ToolTip.Tip="DietNet version" />
                 </StackPanel>
             </Grid>
         </Border>

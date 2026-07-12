@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
@@ -111,6 +112,29 @@ public sealed partial class MainViewModel : ViewModelBase
 
     [ObservableProperty] private bool _IsLogVisible;
     [ObservableProperty] private bool _HasLog;
+
+    // ---- App metadata ----------------------------------------------------
+
+    /// <summary>Version string (e.g. "v1.0.0") read from the assembly / csproj.</summary>
+    public string AppVersion { get; } = ResolveAppVersion();
+
+    private static string ResolveAppVersion()
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        // Prefer the informational version (honours any suffix), fall back to the
+        // assembly version, then default to 1.0.0.
+        var informational = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            // Strip any build metadata (e.g. "+abc123") for a clean display.
+            var clean = informational.Split('+')[0];
+            return $"v{clean}";
+        }
+
+        var version = assembly.GetName().Version;
+        return version is null ? "v1.0.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
+    }
 
     // ---------------------------------------------------------------------
     //  Initialization
