@@ -19,6 +19,12 @@ public interface IDialogService
 
     /// <summary>Copy text to the system clipboard (log / CLI command copy).</summary>
     Task CopyToClipboardAsync(string text);
+
+    /// <summary>Open a URL in the user's default browser (e.g. the GitHub release page).</summary>
+    Task OpenUrlAsync(string url);
+
+    /// <summary>Reveal a downloaded file in the OS file manager (Explorer/Finder/xdg).</summary>
+    Task RevealInFileManagerAsync(string path);
 }
 
 /// <summary>Parameters for a confirmation dialog.</summary>

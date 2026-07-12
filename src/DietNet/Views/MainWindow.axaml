@@ -15,7 +15,7 @@
         Background="{DynamicResource AppBackgroundBrush}"
         WindowStartupLocation="CenterScreen">
 
-    <Grid x:Name="RootLayout" RowDefinitions="Auto,*,Auto,Auto">
+    <Grid x:Name="RootLayout" RowDefinitions="Auto,Auto,*,Auto,Auto">
 
         <!-- =================================================================
              HEADER
@@ -128,9 +128,75 @@
         </Border>
 
         <!-- =================================================================
+             UPDATE BANNER (shown after a manual "Check for updates")
+        ================================================================== -->
+        <Border Grid.Row="1" IsVisible="{Binding UpdateAvailable}"
+                Margin="24,16,24,0" Padding="16,13"
+                Background="{DynamicResource AccentSoftBrush}"
+                BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                CornerRadius="10">
+            <StackPanel Spacing="11">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                    <PathIcon Grid.Column="0" Data="{StaticResource IconLeaf}"
+                              Width="18" Height="18" Margin="0,1,12,0"
+                              VerticalAlignment="Top"
+                              Foreground="{DynamicResource AccentTextBrush}" />
+
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding UpdateHeadline}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding UpdateSubtext}" Classes="secondary"
+                                   FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Button Grid.Column="2" Classes="subtle" VerticalAlignment="Center"
+                            Command="{Binding ToggleReleaseNotesCommand}"
+                            IsVisible="{Binding HasReleaseNotes}" Content="What's new" />
+
+                    <!-- Download (swaps to a "Show file" reveal once complete) -->
+                    <Button Grid.Column="3" Classes="accent" VerticalAlignment="Center" Margin="8,0,0,0"
+                            Command="{Binding DownloadUpdateCommand}"
+                            IsVisible="{Binding !UpdateDownloaded}">
+                        <Panel>
+                            <TextBlock Text="Download" IsVisible="{Binding !IsDownloadingUpdate}" />
+                            <TextBlock Text="{Binding DownloadProgressText}"
+                                       IsVisible="{Binding IsDownloadingUpdate}" />
+                        </Panel>
+                    </Button>
+                    <Button Grid.Column="3" Classes="accent" VerticalAlignment="Center" Margin="8,0,0,0"
+                            Command="{Binding RevealDownloadCommand}"
+                            IsVisible="{Binding UpdateDownloaded}" Content="Show file" />
+
+                    <Button Grid.Column="4" Classes="icon" VerticalAlignment="Top" Margin="6,0,0,0"
+                            Command="{Binding DismissUpdateCommand}" ToolTip.Tip="Dismiss">
+                        <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
+                    </Button>
+                </Grid>
+
+                <ProgressBar IsVisible="{Binding IsDownloadingUpdate}"
+                             Value="{Binding DownloadProgress}" Minimum="0" Maximum="1"
+                             Height="4" Foreground="{DynamicResource AccentBrush}" />
+
+                <!-- Release notes (collapsed by default) -->
+                <Border IsVisible="{Binding ShowReleaseNotes}"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        CornerRadius="8" Padding="12,10">
+                    <ScrollViewer MaxHeight="180">
+                        <TextBlock Text="{Binding UpdateReleaseNotes}" TextWrapping="Wrap"
+                                   FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </ScrollViewer>
+                </Border>
+
+                <Button Classes="subtle" HorizontalAlignment="Left"
+                        Command="{Binding ViewReleasePageCommand}" Content="View on GitHub" />
+            </StackPanel>
+        </Border>
+
+        <!-- =================================================================
              BODY
         ================================================================== -->
-        <Grid Grid.Row="1" Margin="20,18,20,10" ColumnDefinitions="*,336">
+        <Grid Grid.Row="2" Margin="20,18,20,10" ColumnDefinitions="*,336">
 
             <!-- Storage breakdown -->
             <Border Grid.Column="0" Classes="card" Padding="0">
@@ -447,7 +513,7 @@
         <!-- =================================================================
              LOG PANEL (collapsible)
         ================================================================== -->
-        <Border Grid.Row="2" Margin="24,0,24,12" Classes="card" Padding="0"
+        <Border Grid.Row="3" Margin="24,0,24,12" Classes="card" Padding="0"
                 IsVisible="{Binding IsLogVisible}">
             <Grid RowDefinitions="Auto,Auto,*" MaxHeight="220">
                 <Grid Grid.Row="0" Margin="18,12,12,10" ColumnDefinitions="Auto,*,Auto,Auto">
@@ -486,7 +552,7 @@
         <!-- =================================================================
              FOOTER / STATUS BAR
         ================================================================== -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="4"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,1,0,0"
@@ -521,6 +587,18 @@
                         </StackPanel>
                     </Button>
 
+                    <!-- Check for updates -->
+                    <Button Classes="ghost" Command="{Binding CheckForUpdatesCommand}"
+                            ToolTip.Tip="Check GitHub for a newer DietNet release">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+                            <TextBlock Text="Check for updates" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock VerticalAlignment="Center" Classes="tertiary" FontSize="11.5"
+                               Text="{Binding UpdateStatus}"
+                               IsVisible="{Binding UpdateStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
                     <!-- Version -->
                     <Border Width="1" Height="16" Margin="4,0" VerticalAlignment="Center"
                             Background="{DynamicResource BorderStrongBrush}" />
@@ -534,7 +612,7 @@
         <!-- =================================================================
              NO-INSTALLATION OVERLAY
         ================================================================== -->
-        <Border Grid.Row="1" Grid.RowSpan="1" Margin="24,20,24,12"
+        <Border Grid.Row="2" Grid.RowSpan="1" Margin="24,20,24,12"
                 Classes="card"
                 IsVisible="{Binding !HasInstallation}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
