@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:svc="clr-namespace:DietNet.Services"
+        mc:Ignorable="d"
+        x:Class="DietNet.Views.ConfirmDialog"
+        x:DataType="svc:ConfirmRequest"
+        Title="DietNet"
+        Icon="/Assets/dietnet.ico"
+        Width="480" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}"
+        SystemDecorations="Full">
+
+    <Border Padding="26,24" Background="{DynamicResource SurfaceBrush}">
+        <StackPanel Spacing="16">
+
+            <StackPanel Spacing="7">
+                <TextBlock Classes="h1" Text="{Binding Title}" TextWrapping="Wrap" />
+                <TextBlock Classes="secondary" Text="{Binding Message}"
+                           TextWrapping="Wrap" LineHeight="20" />
+            </StackPanel>
+
+            <!-- Verbatim command (UI 5.2) -->
+            <Border IsVisible="{Binding HasCommand}"
+                    Background="{DynamicResource SurfaceSunkenBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="9" Padding="14,11">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <TextBlock Text="›" Classes="mono"
+                               Foreground="{DynamicResource AccentTextBrush}"
+                               FontWeight="Bold" />
+                    <TextBlock Classes="mono" Text="{Binding CommandText}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Consequence note -->
+            <Border IsVisible="{Binding HasConsequence}"
+                    Background="{DynamicResource WarningSoftBrush}"
+                    CornerRadius="9" Padding="14,11">
+                <TextBlock Text="{Binding Consequence}" TextWrapping="Wrap"
+                           FontSize="12.5" LineHeight="18"
+                           Foreground="{DynamicResource WarningBrush}" />
+            </Border>
+
+            <!-- Buttons — Cancel is the default (NFR-2) -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
+                        Margin="0,4,0,0">
+                <Button Classes="subtle" Content="{Binding CancelLabel}"
+                        IsVisible="{Binding HasCancel}"
+                        IsCancel="True" Click="OnCancel" />
+                <Button Classes="danger" Content="{Binding ConfirmLabel}"
+                        IsVisible="{Binding ConfirmIsDanger}"
+                        Click="OnConfirm" />
+                <Button Classes="accent" Content="{Binding ConfirmLabel}"
+                        IsVisible="{Binding ConfirmIsAccent}"
+                        IsDefault="True" Click="OnConfirm" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -1,0 +1,80 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64,  os: windows-latest, rid: win-x64 }
+          - { name: windows-arm64, os: windows-latest, rid: win-arm64 }
+          - { name: macos-x64,    os: macos-latest,   rid: osx-x64 }
+          - { name: macos-arm64,  os: macos-latest,   rid: osx-arm64 }
+          - { name: linux-x64,    os: ubuntu-latest,  rid: linux-x64 }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore src/DietNet/DietNet.csproj
+
+      - name: Build
+        run: dotnet build src/DietNet/DietNet.csproj -c Release --no-restore
+
+      - name: Publish self-contained single file
+        run: >
+          dotnet publish src/DietNet/DietNet.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o publish/${{ matrix.name }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DietNet-${{ matrix.name }}
+          path: publish/${{ matrix.name }}
+          if-no-files-found: error
+
+  release:
+    name: Attach binaries to release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Zip each platform build
+        run: |
+          cd artifacts
+          for dir in */; do
+            zip -r "../${dir%/}.zip" "$dir"
+          done
+          cd ..
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: '*.zip'
+          generate_release_notes: true

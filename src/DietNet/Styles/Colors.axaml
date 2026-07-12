@@ -1,0 +1,102 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+      Design tokens for DietNet. Two coherent palettes (light / dark) selected by the
+      OS theme (NFR-3). Semantic names only — views never reference raw hex, so the
+      whole app restyles by editing this one file.
+    -->
+    <ResourceDictionary.ThemeDictionaries>
+
+        <!-- ============================ LIGHT ============================ -->
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="AppBackgroundBrush"   Color="#ECEEF2" />
+            <SolidColorBrush x:Key="SurfaceBrush"         Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SurfaceAltBrush"      Color="#F5F7F9" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush"    Color="#EEF1F4" />
+            <SolidColorBrush x:Key="SurfaceSunkenBrush"   Color="#F0F2F5" />
+
+            <SolidColorBrush x:Key="BorderBrush"          Color="#E1E5EA" />
+            <SolidColorBrush x:Key="BorderStrongBrush"    Color="#CFD5DD" />
+
+            <SolidColorBrush x:Key="TextPrimaryBrush"     Color="#151A21" />
+            <SolidColorBrush x:Key="TextSecondaryBrush"   Color="#57616F" />
+            <SolidColorBrush x:Key="TextTertiaryBrush"    Color="#8B94A2" />
+            <SolidColorBrush x:Key="TextInvertBrush"      Color="#FFFFFF" />
+
+            <SolidColorBrush x:Key="AccentBrush"          Color="#0E9F6E" />
+            <SolidColorBrush x:Key="AccentHoverBrush"     Color="#0C8B60" />
+            <SolidColorBrush x:Key="AccentPressedBrush"   Color="#0A7551" />
+            <SolidColorBrush x:Key="AccentSoftBrush"      Color="#E1F4EC" />
+            <SolidColorBrush x:Key="AccentTextBrush"      Color="#0A7551" />
+            <SolidColorBrush x:Key="OnAccentBrush"        Color="#FFFFFF" />
+
+            <SolidColorBrush x:Key="DangerBrush"          Color="#DC2F44" />
+            <SolidColorBrush x:Key="DangerHoverBrush"     Color="#C42639" />
+            <SolidColorBrush x:Key="DangerSoftBrush"      Color="#FBE9EC" />
+            <SolidColorBrush x:Key="DangerTextBrush"      Color="#B21F31" />
+
+            <SolidColorBrush x:Key="WarningBrush"         Color="#B7791F" />
+            <SolidColorBrush x:Key="WarningSoftBrush"     Color="#FCF2DC" />
+
+            <SolidColorBrush x:Key="TrackBrush"           Color="#EAEDF1" />
+            <Color x:Key="ShadowColor">#1F202430</Color>
+        </ResourceDictionary>
+
+        <!-- ============================ DARK ============================= -->
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="AppBackgroundBrush"   Color="#0D1016" />
+            <SolidColorBrush x:Key="SurfaceBrush"         Color="#161A21" />
+            <SolidColorBrush x:Key="SurfaceAltBrush"      Color="#1C212A" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush"    Color="#232A35" />
+            <SolidColorBrush x:Key="SurfaceSunkenBrush"   Color="#11151B" />
+
+            <SolidColorBrush x:Key="BorderBrush"          Color="#262D38" />
+            <SolidColorBrush x:Key="BorderStrongBrush"    Color="#343D4A" />
+
+            <SolidColorBrush x:Key="TextPrimaryBrush"     Color="#E8EBF1" />
+            <SolidColorBrush x:Key="TextSecondaryBrush"   Color="#9BA5B4" />
+            <SolidColorBrush x:Key="TextTertiaryBrush"    Color="#69727F" />
+            <SolidColorBrush x:Key="TextInvertBrush"      Color="#0D1016" />
+
+            <SolidColorBrush x:Key="AccentBrush"          Color="#23C58D" />
+            <SolidColorBrush x:Key="AccentHoverBrush"     Color="#32D69C" />
+            <SolidColorBrush x:Key="AccentPressedBrush"   Color="#1DAE7C" />
+            <SolidColorBrush x:Key="AccentSoftBrush"      Color="#14332A" />
+            <SolidColorBrush x:Key="AccentTextBrush"      Color="#41D9A4" />
+            <SolidColorBrush x:Key="OnAccentBrush"        Color="#062017" />
+
+            <SolidColorBrush x:Key="DangerBrush"          Color="#F0566B" />
+            <SolidColorBrush x:Key="DangerHoverBrush"     Color="#FF6C80" />
+            <SolidColorBrush x:Key="DangerSoftBrush"      Color="#331A20" />
+            <SolidColorBrush x:Key="DangerTextBrush"      Color="#FF7688" />
+
+            <SolidColorBrush x:Key="WarningBrush"         Color="#E0A94A" />
+            <SolidColorBrush x:Key="WarningSoftBrush"     Color="#312813" />
+
+            <SolidColorBrush x:Key="TrackBrush"           Color="#232A34" />
+            <Color x:Key="ShadowColor">#66000000</Color>
+        </ResourceDictionary>
+
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- ===== Category accent colours (shared across both themes) ===== -->
+    <SolidColorBrush x:Key="CatPacksBrush"      Color="#10B981" />
+    <SolidColorBrush x:Key="CatSdkBrush"        Color="#3B82F6" />
+    <SolidColorBrush x:Key="CatSharedBrush"     Color="#8B5CF6" />
+    <SolidColorBrush x:Key="CatManifestsBrush"  Color="#F59E0B" />
+    <SolidColorBrush x:Key="CatTemplatesBrush"  Color="#EC4899" />
+    <SolidColorBrush x:Key="CatMetadataBrush"   Color="#64748B" />
+    <SolidColorBrush x:Key="CatLibraryBrush"    Color="#06B6D4" />
+    <SolidColorBrush x:Key="CatOtherBrush"      Color="#94A3B8" />
+
+    <!-- ===== Shared numeric tokens ===== -->
+    <CornerRadius x:Key="RadiusSm">6</CornerRadius>
+    <CornerRadius x:Key="RadiusMd">10</CornerRadius>
+    <CornerRadius x:Key="RadiusLg">14</CornerRadius>
+    <x:Double x:Key="FontSizeCaption">11.5</x:Double>
+    <x:Double x:Key="FontSizeBody">13</x:Double>
+    <x:Double x:Key="FontSizeSubtitle">15</x:Double>
+    <x:Double x:Key="FontSizeTitle">19</x:Double>
+
+</ResourceDictionary>
