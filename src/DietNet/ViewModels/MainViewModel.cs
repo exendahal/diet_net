@@ -23,6 +23,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private readonly IDialogService _Dialogs;
     private readonly IExternalCacheService _Caches;
     private readonly IUpdateService _Updates;
+    private readonly ISdkUninstallService _SdkUninstall;
 
     private DotnetInstallation? _Installation;
     private ScanResult? _LastScan;
@@ -36,7 +37,8 @@ public sealed partial class MainViewModel : ViewModelBase
         IElevationService elevation,
         IDialogService dialogs,
         IExternalCacheService caches,
-        IUpdateService updates)
+        IUpdateService updates,
+        ISdkUninstallService sdkUninstall)
     {
         _Locator = locator;
         _Scanner = scanner;
@@ -45,6 +47,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _Dialogs = dialogs;
         _Caches = caches;
         _Updates = updates;
+        _SdkUninstall = sdkUninstall;
     }
 
     // ---- Installation state ----------------------------------------------
@@ -97,7 +100,7 @@ public sealed partial class MainViewModel : ViewModelBase
     public ObservableCollection<StorageItemViewModel> Categories { get; } = [];
     public ObservableCollection<WorkloadItemViewModel> Workloads { get; } = [];
     public ObservableCollection<LogEntry> Log { get; } = [];
-    public ObservableCollection<string> SdkVersions { get; } = [];
+    public ObservableCollection<SdkItemViewModel> Sdks { get; } = [];
     public ObservableCollection<RuntimeInfo> RuntimeVersions { get; } = [];
     public ObservableCollection<ExternalCacheViewModel> DeveloperCaches { get; } = [];
 
@@ -328,9 +331,9 @@ public sealed partial class MainViewModel : ViewModelBase
             _ => $"{installation.Runtimes.Count} runtimes",
         };
 
-        SdkVersions.Clear();
+        Sdks.Clear();
         foreach (var sdk in installation.Sdks)
-            SdkVersions.Add(sdk.Version);
+            Sdks.Add(new SdkItemViewModel(sdk, UninstallSdkCommand));
 
         RuntimeVersions.Clear();
         foreach (var runtime in installation.Runtimes)
@@ -395,6 +398,7 @@ public sealed partial class MainViewModel : ViewModelBase
             ApplyScanResult(_LastScan);
             ApplyWorkloads(await workloadTask);
             CorrelateWorkloadSizes();
+            CorrelateSdkSizes();
             ApplyCaches(await cacheTask);
 
             HasScanned = true;
@@ -568,6 +572,123 @@ public sealed partial class MainViewModel : ViewModelBase
                 workload.EstimatedSizeDisplay = $"≈ {ByteSize.Format(total)}";
             }
         }
+    }
+
+    /// <summary>Attach each SDK's on-disk size from the "sdk" category of the last scan.</summary>
+    private void CorrelateSdkSizes()
+    {
+        if (_LastScan is null || Sdks.Count == 0)
+            return;
+
+        var sdkNode = _LastScan.Categories.FirstOrDefault(c => c.Category == StorageCategory.Sdk);
+        if (sdkNode is null)
+            return;
+
+        foreach (var sdk in Sdks)
+        {
+            var match = sdkNode.Children.FirstOrDefault(child =>
+                string.Equals(child.Name, sdk.Version, StringComparison.OrdinalIgnoreCase));
+            if (match is not null && match.SizeBytes > 0)
+            {
+                sdk.HasSize = true;
+                sdk.SizeDisplay = ByteSize.Format(match.SizeBytes);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    //  SDK uninstall (via the official dotnet-core-uninstall tool)
+    // ---------------------------------------------------------------------
+
+    [RelayCommand]
+    private async Task UninstallSdkAsync(SdkItemViewModel? sdk)
+    {
+        if (sdk is null || IsBusy)
+            return;
+
+        var plan = _SdkUninstall.PlanUninstall(sdk.Version);
+
+        // No supported in-app path (tool missing, or Linux) → show the command and
+        // guidance, and copy the command so the user can run it themselves.
+        if (!plan.CanRunInApp)
+        {
+            await _Dialogs.CopyToClipboardAsync(plan.CommandText);
+            await _Dialogs.ShowMessageAsync(
+                $"Uninstall SDK {sdk.Version}",
+                $"{plan.Guidance}\n\nThe command has been copied to your clipboard:\n{plan.CommandText}");
+            AppendLog($"SDK {sdk.Version}: uninstall must be run manually — {plan.CommandText}", LogKind.Info);
+            return;
+        }
+
+        var confirmed = await _Dialogs.ConfirmAsync(new ConfirmRequest
+        {
+            Title = $"Uninstall SDK {sdk.Version}",
+            Message = "DietNet will run Microsoft's official .NET Uninstall Tool:",
+            CommandText = plan.CommandText,
+            Consequence =
+                "This permanently removes the SDK from your machine. Projects that target it will need a " +
+                "different SDK (or a global.json update). You'll be asked to approve an elevation prompt.",
+            ConfirmLabel = "Uninstall",
+            IsDestructive = true,
+        });
+
+        if (!confirmed)
+        {
+            AppendLog($"Cancelled: {plan.CommandText}", LogKind.Info);
+            return;
+        }
+
+        IsCleaning = true;
+        IsLogVisible = true;
+        AppendLog($"$ {plan.CommandText}", LogKind.Info);
+
+        try
+        {
+            // The tool always requires administrative rights, so run it elevated
+            // regardless of whether the dotnet root itself is user-writable.
+            var result = await _Elevation.RunElevatedAsync(
+                plan.ToolPath!, plan.ToolArguments,
+                onOutput: line => PostLog(line, LogKind.Output),
+                onError: line => PostLog(line, LogKind.Error));
+
+            if (result.Success)
+            {
+                AppendLog($"SDK {sdk.Version} uninstalled.", LogKind.Success);
+            }
+            else
+            {
+                AppendLog($"Uninstall exited with code {result.ExitCode}.", LogKind.Error);
+                await _Dialogs.ShowMessageAsync(
+                    "Uninstall failed",
+                    string.IsNullOrWhiteSpace(result.StandardError)
+                        ? $"The uninstall tool exited with code {result.ExitCode}. The SDK may be kept because " +
+                          "it's required by Visual Studio or another SDK."
+                        : result.StandardError.Trim(),
+                    isError: true);
+            }
+        }
+        catch (ElevationDeclinedException ex)
+        {
+            AppendLog(ex.Message, LogKind.Info);
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"Error: {ex.Message}", LogKind.Error);
+            await _Dialogs.ShowMessageAsync("Uninstall failed", ex.Message, isError: true);
+        }
+        finally
+        {
+            IsCleaning = false;
+        }
+
+        // Reload the installation (the SDK list changed) and re-scan for reclaimed space.
+        if (_Installation is not null)
+        {
+            var reloaded = await _Locator.LoadFromPathAsync(_Installation.RootPath);
+            if (reloaded is not null)
+                ApplyInstallation(reloaded);
+        }
+        await RescanAsync();
     }
 
     private static IEnumerable<string> DeriveKeywords(string workloadId)

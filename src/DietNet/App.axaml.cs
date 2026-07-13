@@ -35,7 +35,8 @@ public partial class App : Application
                 new ElevationService(),
                 dialogService,
                 new ExternalCacheService(scanner),
-                new UpdateService());
+                new UpdateService(),
+                new SdkUninstallService());
 
             window.DataContext = mainViewModel;
             desktop.MainWindow = window;
