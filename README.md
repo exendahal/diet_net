@@ -71,10 +71,25 @@ each one is a **self-contained** executable, so you don't need to install .NET t
 run it.
 
 - **Windows** — unzip and run `DietNet.exe`.
-- **macOS** — unzip, then run `DietNet`. Because the build isn't code-signed yet,
-  macOS may block it the first time: **right-click → Open**, or run
-  `xattr -d com.apple.quarantine DietNet` once. Use the **arm64** build on Apple
-  Silicon and **x64** on Intel Macs.
+- **macOS** — the build isn't code-signed/notarized yet, so macOS blocks it until
+  you clear the quarantine flag and ad-hoc re-sign it. Use the **arm64** build on
+  Apple Silicon and **x64** on Intel Macs, then:
+
+  1. Unzip the download.
+  2. Open **Terminal** and `cd` into the unzipped folder.
+  3. Run these three commands:
+
+     ```bash
+     xattr -cr DietNet        # remove the download quarantine flag
+     chmod +x DietNet         # restore the executable bit (zip often drops it)
+     codesign --force --deep --sign - DietNet   # ad-hoc re-sign (required on Apple Silicon)
+     ```
+
+  4. Run it:
+
+     ```bash
+     ./DietNet
+     ```
 - **Linux** — unzip, then `chmod +x DietNet && ./DietNet`.
 
 > You'll still need a .NET SDK installed on the machine — that's the thing DietNet
