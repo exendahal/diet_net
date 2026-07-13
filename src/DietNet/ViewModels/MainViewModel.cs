@@ -609,14 +609,28 @@ public sealed partial class MainViewModel : ViewModelBase
         var plan = _SdkUninstall.PlanUninstall(sdk.Version);
 
         // No supported in-app path (tool missing, or Linux) → show the command and
-        // guidance, and copy the command so the user can run it themselves.
+        // guidance with a "Copy command" button so the user can run it themselves.
         if (!plan.CanRunInApp)
         {
-            await _Dialogs.CopyToClipboardAsync(plan.CommandText);
-            await _Dialogs.ShowMessageAsync(
-                $"Uninstall SDK {sdk.Version}",
-                $"{plan.Guidance}\n\nThe command has been copied to your clipboard:\n{plan.CommandText}");
-            AppendLog($"SDK {sdk.Version}: uninstall must be run manually — {plan.CommandText}", LogKind.Info);
+            var copy = await _Dialogs.ConfirmAsync(new ConfirmRequest
+            {
+                Title = $"Uninstall SDK {sdk.Version}",
+                Message = plan.Guidance,
+                CommandText = plan.CommandText,
+                ConfirmLabel = "Copy command",
+                CancelLabel = "Close",
+                IsDestructive = false,
+            });
+
+            if (copy)
+            {
+                await _Dialogs.CopyToClipboardAsync(plan.CommandText);
+                AppendLog($"Copied to clipboard: {plan.CommandText}", LogKind.Success);
+            }
+            else
+            {
+                AppendLog($"SDK {sdk.Version}: uninstall must be run manually — {plan.CommandText}", LogKind.Info);
+            }
             return;
         }
 

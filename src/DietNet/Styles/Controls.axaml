@@ -54,7 +54,8 @@
         <Setter Property="LetterSpacing" Value="0.8" />
     </Style>
 
-    <Style Selector="TextBlock.mono">
+    <!-- :is() so the mono style also applies to SelectableTextBlock (used in the log). -->
+    <Style Selector=":is(TextBlock).mono">
         <Setter Property="FontFamily" Value="Cascadia Code, Consolas, Menlo, monospace" />
         <Setter Property="FontSize" Value="12.5" />
     </Style>
