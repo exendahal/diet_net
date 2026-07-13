@@ -15,6 +15,10 @@
     <Company>DietNet</Company>
     <Product>DietNet</Product>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Precompile to native on publish so Avalonia/Skia aren't JIT-compiled on every
+         launch (~2x faster warm start). Release-only, so local `dotnet run` is unaffected;
+         R2R only kicks in on a self-contained, RID-targeted publish. -->
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>
