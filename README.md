@@ -45,8 +45,12 @@ button instead of a memorized incantation. It runs on **Windows, macOS and Linux
   simulators, with copyable cleanup commands (and an in-app clear for NuGet).
 - 🖥️ **Live output log** — watch the real `dotnet` output stream as it runs, with
   copy-to-clipboard.
-- 🌗 **Light & dark themes** that follow your OS, and **no telemetry, no network
-  access** — DietNet keeps to itself.
+- ⬆️ **In-app updates** — a manual **Check for updates** button compares your build
+  against the latest GitHub release and, if there's a newer one, shows the release
+  notes and downloads the right build for your platform.
+- 🌗 **Light & dark themes** that follow your OS, and **no telemetry**. The *only*
+  network request DietNet ever makes is the update check — and only when you click
+  it. Scanning and cleanup are entirely offline.
 
 ### Safe by design
 

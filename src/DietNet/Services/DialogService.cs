@@ -1,3 +1,6 @@
+using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -48,5 +51,46 @@ public sealed class DialogService(Window owner) : IDialogService
         var clipboard = owner.Clipboard;
         if (clipboard is not null)
             await clipboard.SetTextAsync(text);
+    }
+
+    public Task OpenUrlAsync(string url)
+    {
+        if (!string.IsNullOrWhiteSpace(url))
+            Launch(url);
+        return Task.CompletedTask;
+    }
+
+    public Task RevealInFileManagerAsync(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return Task.CompletedTask;
+
+        if (OperatingSystem.IsWindows())
+        {
+            // /select highlights the file within its folder.
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\""));
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            Process.Start(new ProcessStartInfo("open", $"-R \"{path}\""));
+        }
+        else
+        {
+            // No portable "select file" on Linux; open the containing directory.
+            var dir = Path.GetDirectoryName(path) ?? path;
+            Launch(dir);
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Hand a URL or path to the OS default handler.</summary>
+    private static void Launch(string target)
+    {
+        if (OperatingSystem.IsWindows())
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        else if (OperatingSystem.IsMacOS())
+            Process.Start("open", target);
+        else
+            Process.Start("xdg-open", target);
     }
 }

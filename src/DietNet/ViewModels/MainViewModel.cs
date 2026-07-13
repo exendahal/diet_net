@@ -22,10 +22,12 @@ public sealed partial class MainViewModel : ViewModelBase
     private readonly IElevationService _Elevation;
     private readonly IDialogService _Dialogs;
     private readonly IExternalCacheService _Caches;
+    private readonly IUpdateService _Updates;
 
     private DotnetInstallation? _Installation;
     private ScanResult? _LastScan;
     private CancellationTokenSource? _ScanCts;
+    private UpdateInfo? _AvailableUpdate;
 
     public MainViewModel(
         IDotnetLocatorService locator,
@@ -33,7 +35,8 @@ public sealed partial class MainViewModel : ViewModelBase
         IDotnetCliService cli,
         IElevationService elevation,
         IDialogService dialogs,
-        IExternalCacheService caches)
+        IExternalCacheService caches,
+        IUpdateService updates)
     {
         _Locator = locator;
         _Scanner = scanner;
@@ -41,6 +44,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _Elevation = elevation;
         _Dialogs = dialogs;
         _Caches = caches;
+        _Updates = updates;
     }
 
     // ---- Installation state ----------------------------------------------
@@ -134,6 +138,155 @@ public sealed partial class MainViewModel : ViewModelBase
 
         var version = assembly.GetName().Version;
         return version is null ? "v1.0.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
+    }
+
+    // ---- Updates ---------------------------------------------------------
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadUpdateCommand))]
+    private bool _IsCheckingUpdate;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckForUpdatesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadUpdateCommand))]
+    private bool _IsDownloadingUpdate;
+
+    /// <summary>Controls the "update available" banner.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(DownloadUpdateCommand))]
+    private bool _UpdateAvailable;
+    [ObservableProperty] private string _UpdateHeadline = string.Empty;
+    [ObservableProperty] private string _UpdateSubtext = string.Empty;
+    [ObservableProperty] private string _UpdateReleaseNotes = string.Empty;
+    [ObservableProperty] private bool _HasReleaseNotes;
+    [ObservableProperty] private bool _ShowReleaseNotes;
+
+    /// <summary>Short status shown next to the "Check for updates" control in the footer.</summary>
+    [ObservableProperty] private string _UpdateStatus = string.Empty;
+
+    [ObservableProperty] private double _DownloadProgress;
+    [ObservableProperty] private string _DownloadProgressText = string.Empty;
+    [ObservableProperty] private bool _UpdateDownloaded;
+
+    private string? _DownloadedPath;
+
+    private bool CanCheckUpdate => !IsCheckingUpdate && !IsDownloadingUpdate;
+
+    [RelayCommand(CanExecute = nameof(CanCheckUpdate))]
+    private async Task CheckForUpdatesAsync()
+    {
+        IsCheckingUpdate = true;
+        UpdateStatus = "Checking for updates…";
+        try
+        {
+            var result = await _Updates.CheckForUpdateAsync(AppVersion);
+            switch (result.Status)
+            {
+                case UpdateCheckStatus.UpdateAvailable when result.Update is { } update:
+                    _AvailableUpdate = update;
+                    UpdateHeadline = $"DietNet {update.TagName} is available";
+                    UpdateSubtext = $"You're on {AppVersion}. Download the update below, then unzip and replace your current DietNet.";
+                    UpdateReleaseNotes = update.ReleaseNotes;
+                    HasReleaseNotes = !string.IsNullOrWhiteSpace(update.ReleaseNotes);
+                    ShowReleaseNotes = false;
+                    UpdateDownloaded = false;
+                    DownloadProgress = 0;
+                    DownloadProgressText = string.Empty;
+                    UpdateAvailable = true;
+                    UpdateStatus = $"Update available: {update.TagName}";
+                    AppendLog($"Update available: DietNet {update.TagName}.", LogKind.Info);
+                    break;
+
+                case UpdateCheckStatus.UpToDate:
+                    UpdateAvailable = false;
+                    UpdateStatus = "You're on the latest version.";
+                    AppendLog($"You're on the latest version ({AppVersion}).", LogKind.Success);
+                    break;
+
+                default:
+                    UpdateStatus = "Update check failed.";
+                    AppendLog($"Update check failed: {result.Message}", LogKind.Error);
+                    await _Dialogs.ShowMessageAsync("Update check failed", result.Message, isError: true);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = "Update check failed.";
+            AppendLog($"Update check failed: {ex.Message}", LogKind.Error);
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    private bool CanDownloadUpdate => UpdateAvailable && !IsDownloadingUpdate && !IsCheckingUpdate;
+
+    [RelayCommand(CanExecute = nameof(CanDownloadUpdate))]
+    private async Task DownloadUpdateAsync()
+    {
+        if (_AvailableUpdate is null)
+            return;
+
+        IsDownloadingUpdate = true;
+        UpdateDownloaded = false;
+        DownloadProgress = 0;
+        DownloadProgressText = "0%";
+        UpdateStatus = $"Downloading {_AvailableUpdate.TagName}…";
+        AppendLog($"Downloading {_AvailableUpdate.AssetName}…", LogKind.Info);
+
+        var progress = new Progress<double>(p =>
+        {
+            DownloadProgress = p;
+            DownloadProgressText = $"{p * 100:0}%";
+        });
+
+        try
+        {
+            _DownloadedPath = await _Updates.DownloadAsync(_AvailableUpdate, progress);
+            UpdateDownloaded = true;
+            UpdateStatus = "Download complete.";
+            AppendLog($"Downloaded to {_DownloadedPath}", LogKind.Success);
+            await _Dialogs.ShowMessageAsync(
+                "Download complete",
+                $"Saved {_AvailableUpdate.AssetName} to:\n{_DownloadedPath}\n\nUnzip it and replace your current DietNet to finish updating.");
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = "Download failed.";
+            AppendLog($"Download failed: {ex.Message}", LogKind.Error);
+            await _Dialogs.ShowMessageAsync("Download failed", ex.Message, isError: true);
+        }
+        finally
+        {
+            IsDownloadingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleReleaseNotes() => ShowReleaseNotes = !ShowReleaseNotes;
+
+    [RelayCommand]
+    private async Task ViewReleasePageAsync()
+    {
+        if (_AvailableUpdate is not null)
+            await _Dialogs.OpenUrlAsync(_AvailableUpdate.ReleaseUrl);
+    }
+
+    [RelayCommand]
+    private async Task RevealDownloadAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_DownloadedPath))
+            await _Dialogs.RevealInFileManagerAsync(_DownloadedPath);
+    }
+
+    [RelayCommand]
+    private void DismissUpdate()
+    {
+        UpdateAvailable = false;
+        ShowReleaseNotes = false;
     }
 
     // ---------------------------------------------------------------------

@@ -34,7 +34,8 @@ public partial class App : Application
                 new DotnetCliService(),
                 new ElevationService(),
                 dialogService,
-                new ExternalCacheService(scanner));
+                new ExternalCacheService(scanner),
+                new UpdateService());
 
             window.DataContext = mainViewModel;
             desktop.MainWindow = window;
