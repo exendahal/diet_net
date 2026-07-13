@@ -35,6 +35,10 @@ button instead of a memorized incantation. It runs on **Windows, macOS and Linux
   install, plus a combined figure that includes your developer caches.
 - 🧩 **Workloads** — see every installed workload (MAUI, Android, iOS, WASM, …)
   with an estimate of how much disk each one is responsible for.
+- 🧱 **SDKs** — see every installed SDK with its size and remove one you no longer
+  need. On Windows/macOS DietNet drives Microsoft's official **.NET Uninstall
+  Tool** (`dotnet-core-uninstall`); if it isn't installed — or on Linux — DietNet
+  shows and copies the exact command to run instead.
 - 🧹 **One-click cleanup** — reclaim space using the official tooling:
   *Clean orphaned packs*, *Deep clean*, or uninstall a single workload. Every
   action shows you the exact command first and defaults to **Cancel**.
@@ -55,8 +59,10 @@ button instead of a memorized incantation. It runs on **Windows, macOS and Linux
 ### Safe by design
 
 DietNet **never deletes files inside your dotnet folder itself**. Every
-destructive action runs through the official `dotnet` CLI, shows you the exact
-command beforehand, and asks for confirmation. Scanning is completely read-only.
+destructive action runs through official .NET tooling — the `dotnet` CLI for
+workload cleanup, and Microsoft's `dotnet-core-uninstall` tool for removing an
+SDK — shows you the exact command beforehand, and asks for confirmation. Scanning
+is completely read-only.
 
 ## Download & run
 

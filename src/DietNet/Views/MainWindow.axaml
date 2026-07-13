@@ -486,17 +486,33 @@
                             <TextBlock Classes="h2" Text="Installation" />
                             <StackPanel Spacing="7">
                                 <TextBlock Classes="caption" Text="SDKS" />
-                                <ItemsControl ItemsSource="{Binding SdkVersions}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
+                                <ItemsControl ItemsSource="{Binding Sdks}">
                                     <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="x:String">
-                                            <Border Classes="chip" Margin="0,0,6,6">
-                                                <TextBlock Classes="mono" FontSize="11.5" Text="{Binding}"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <DataTemplate x:DataType="vm:SdkItemViewModel">
+                                            <Border Background="{DynamicResource SurfaceSunkenBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                                    CornerRadius="9" Padding="11,8" Margin="0,0,0,7">
+                                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                                    <TextBlock Grid.Column="0" Classes="mono" FontSize="12"
+                                                               VerticalAlignment="Center"
+                                                               Text="{Binding Version}"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Classes="tertiary" FontSize="11"
+                                                               VerticalAlignment="Center" Margin="8,0,4,0"
+                                                               Text="{Binding SizeDisplay}"
+                                                               IsVisible="{Binding HasSize}" />
+                                                    <Button Grid.Column="2" Classes="subtle"
+                                                            VerticalAlignment="Center" Margin="8,0,0,0"
+                                                            Padding="8,6"
+                                                            Command="{Binding UninstallCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip.Tip="Uninstall this SDK">
+                                                        <PathIcon Data="{StaticResource IconTrash}"
+                                                                  Width="14" Height="14"
+                                                                  Foreground="{DynamicResource DangerBrush}" />
+                                                    </Button>
+                                                </Grid>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>

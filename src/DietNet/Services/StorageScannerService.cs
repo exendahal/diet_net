@@ -207,8 +207,18 @@ public sealed class StorageScannerService : IStorageScannerService
 
             try
             {
-                foreach (var sub in Directory.EnumerateDirectories(current))
-                    stack.Push(sub);
+                foreach (var sub in new DirectoryInfo(current).EnumerateDirectories())
+                {
+                    // Never follow symlinks / junctions. The .NET SDK ships symlinked
+                    // directories (notably under Sdks/Microsoft.NET.Sdk.Publish on
+                    // macOS); a link that resolves back up the tree would otherwise
+                    // send this walk into an infinite loop, and following any link
+                    // double-counts the target's bytes. Attributes come from the
+                    // enumeration, so this costs no extra syscall.
+                    if ((sub.Attributes & FileAttributes.ReparsePoint) != 0)
+                        continue;
+                    stack.Push(sub.FullName);
+                }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
             {
@@ -218,13 +228,15 @@ public sealed class StorageScannerService : IStorageScannerService
 
             try
             {
-                foreach (var file in Directory.EnumerateFiles(current))
+                foreach (var info in new DirectoryInfo(current).EnumerateFiles())
                 {
+                    // Skip symlinked files — count the link's target where it actually
+                    // lives, not through every link that points at it.
+                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                        continue;
                     try
                     {
-                        var info = new FileInfo(file);
-                        var len = info.Exists ? info.Length : 0;
-                        bytes += len;
+                        bytes += info.Length;
                         files++;
                     }
                     catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
