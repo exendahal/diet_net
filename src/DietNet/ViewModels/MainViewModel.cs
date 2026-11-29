@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -757,9 +758,11 @@ public sealed partial class MainViewModel : ViewModelBase
         var confirmed = await _Dialogs.ConfirmAsync(new ConfirmRequest
         {
             Title = $"Clear {cache.Name}",
-            Message = "DietNet will run the following official command:",
-            CommandText = cache.CleanupCommand,
-            Consequence = "Packages will be re-downloaded the next time a project restores. This does not affect installed workloads.",
+            Message = cache.Cache.ClearPath is null
+                ? "DietNet will run the following official command:"
+                : "DietNet will delete everything inside this folder:",
+            CommandText = cache.Cache.ClearPath ?? cache.CleanupCommand,
+            Consequence = cache.Cache.ClearConsequence,
             ConfirmLabel = "Clear cache",
             IsDestructive = true,
         });
@@ -769,17 +772,26 @@ public sealed partial class MainViewModel : ViewModelBase
 
         IsCleaning = true;
         IsLogVisible = true;
-        AppendLog($"$ {cache.CleanupCommand}", LogKind.Info);
+        AppendLog(cache.Cache.ClearPath is null ? $"$ {cache.CleanupCommand}" : $"Deleting contents of {cache.Cache.ClearPath}", LogKind.Info);
 
         try
         {
-            var result = await _Cli.RunAsync(
-                _Installation.RootPath, cache.Cache.ClearArguments!,
-                onOutput: line => PostLog(line, LogKind.Output),
-                onError: line => PostLog(line, LogKind.Error));
+            if (cache.Cache.ClearPath is { } clearPath)
+            {
+                var failed = await Task.Run(() => DeleteFolderContents(clearPath));
+                AppendLog(failed == 0 ? "Cache cleared." : $"Cache cleared; {failed} item(s) in use were skipped.",
+                    failed == 0 ? LogKind.Success : LogKind.Error);
+            }
+            else
+            {
+                var result = await _Cli.RunAsync(
+                    _Installation.RootPath, cache.Cache.ClearArguments!,
+                    onOutput: line => PostLog(line, LogKind.Output),
+                    onError: line => PostLog(line, LogKind.Error));
 
-            AppendLog(result.Success ? "Cache cleared." : $"Exited with code {result.ExitCode}.",
-                result.Success ? LogKind.Success : LogKind.Error);
+                AppendLog(result.Success ? "Cache cleared." : $"Exited with code {result.ExitCode}.",
+                    result.Success ? LogKind.Success : LogKind.Error);
+            }
         }
         catch (Exception ex)
         {
@@ -791,6 +803,31 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         await RescanAsync();
+    }
+
+    /// <summary>
+    /// Deletes the files and subfolders inside <paramref name="path"/>, keeping the folder.
+    /// Links are removed without following them. Returns the number of items that could not be deleted.
+    /// </summary>
+    /// <param name="path">The cache folder to empty.</param>
+    private static int DeleteFolderContents(string path)
+    {
+        var failed = 0;
+        foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos())
+        {
+            try
+            {
+                if (entry is DirectoryInfo dir && (dir.Attributes & FileAttributes.ReparsePoint) == 0)
+                    dir.Delete(recursive: true);
+                else
+                    entry.Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed++;
+            }
+        }
+        return failed;
     }
 
     // ---------------------------------------------------------------------
