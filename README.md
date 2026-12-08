@@ -46,7 +46,8 @@ button instead of a memorized incantation. It runs on **Windows, macOS and Linux
   and tells you exactly how much it freed.
 - 🗄️ **Developer caches** — sizes for the NuGet global-packages cache, Android
   SDK, Android emulator (AVD) images, and Xcode archives / DerivedData /
-  simulators, with copyable cleanup commands (and an in-app clear for NuGet).
+  simulators, with copyable cleanup commands. NuGet, Xamarin logs and Xcode
+  DerivedData clear in-app, one at a time or all at once with **Clear all**.
 - 🖥️ **Live output log** — watch the real `dotnet` output stream as it runs, with
   copy-to-clipboard.
 - ⬆️ **In-app updates** — a manual **Check for updates** button compares your build

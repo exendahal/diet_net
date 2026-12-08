@@ -33,6 +33,44 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
         return present.OrderByDescending(c => c.SizeBytes).ToList();
     }
 
+    /// <summary>
+    /// Deletes the files and subfolders inside <paramref name="path"/>, keeping the folder itself.
+    /// Links are removed without following them; read-only files are deleted too.
+    /// Items that cannot be deleted (in use, no permission) are skipped and counted.
+    /// </summary>
+    /// <param name="path">The cache folder to empty.</param>
+    /// <returns>The number of items that could not be deleted.</returns>
+    public static int DeleteFolderContents(string path)
+    {
+        var failed = 0;
+        foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos())
+        {
+            try
+            {
+                var isLink = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+                if (entry is DirectoryInfo dir && !isLink)
+                {
+                    var inner = DeleteFolderContents(dir.FullName);
+                    if (inner > 0)
+                    {
+                        failed += inner;
+                        continue;
+                    }
+                }
+
+                if (!isLink && (entry.Attributes & FileAttributes.ReadOnly) != 0)
+                    entry.Attributes &= ~FileAttributes.ReadOnly;
+
+                entry.Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed++;
+            }
+        }
+        return failed;
+    }
+
     private static List<ExternalCache> BuildCandidates()
     {
         var isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
