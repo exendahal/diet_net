@@ -40,7 +40,24 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
     /// </summary>
     /// <param name="path">The cache folder to empty.</param>
     /// <returns>The number of items that could not be deleted.</returns>
+    /// <exception cref="InvalidOperationException">The folder holds a signing key; nothing is deleted.</exception>
     public static int DeleteFolderContents(string path)
+    {
+        // A cache never holds signing keys. If one is found, the path is wrong: delete nothing.
+        var all = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
+        var key = Directory.EnumerateFiles(path, "*", all).FirstOrDefault(IsSigningKey);
+        if (key is not null)
+            throw new InvalidOperationException($"Refusing to clear {path}: it contains the signing key {key}.");
+
+        return DeleteContents(path);
+    }
+
+    private static readonly string[] _SigningKeyExtensions = [".keystore", ".jks", ".p12", ".pfx", ".keyinfo", ".mobileprovision", ".snk"];
+
+    private static bool IsSigningKey(string file) =>
+        _SigningKeyExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+
+    private static int DeleteContents(string path)
     {
         var failed = 0;
         foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos())
@@ -50,7 +67,7 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
                 var isLink = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
                 if (entry is DirectoryInfo dir && !isLink)
                 {
-                    var inner = DeleteFolderContents(dir.FullName);
+                    var inner = DeleteContents(dir.FullName);
                     if (inner > 0)
                     {
                         failed += inner;
