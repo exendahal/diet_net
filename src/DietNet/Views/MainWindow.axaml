@@ -418,7 +418,7 @@
                     <!-- Developer caches (v2 / FR-6) -->
                     <Border Classes="card" Padding="0" IsVisible="{Binding HasCaches}">
                         <StackPanel>
-                            <Grid Margin="18,16,18,12" ColumnDefinitions="Auto,*">
+                            <Grid Margin="18,16,18,12" ColumnDefinitions="Auto,*,Auto">
                                 <PathIcon Grid.Column="0" Data="{StaticResource IconDatabase}"
                                           Width="17" Height="17" Margin="0,0,9,0"
                                           Foreground="{DynamicResource TextSecondaryBrush}"
@@ -427,6 +427,16 @@
                                     <TextBlock Classes="h2" Text="Developer caches" />
                                     <TextBlock Classes="tertiary" Text="{Binding CachesStatus}" />
                                 </StackPanel>
+                                <Button Grid.Column="2" Classes="ghost" Padding="9,5" VerticalAlignment="Center"
+                                        Command="{Binding ClearAllCachesCommand}"
+                                        ToolTip.Tip="Clear every cache that can be cleared in-app">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <PathIcon Data="{StaticResource IconClean}" Width="13" Height="13"
+                                                  Foreground="{DynamicResource AccentBrush}" />
+                                        <TextBlock Text="Clear all" FontSize="12"
+                                                   Foreground="{DynamicResource AccentTextBrush}" />
+                                    </StackPanel>
+                                </Button>
                             </Grid>
 
                             <ItemsControl ItemsSource="{Binding DeveloperCaches}" Margin="14,0,14,14">

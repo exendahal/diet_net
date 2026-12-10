@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -67,6 +68,7 @@ public sealed partial class MainViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(RescanCommand))]
     [NotifyCanExecuteChangedFor(nameof(CleanOrphanedCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeepCleanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAllCachesCommand))]
     private bool _IsScanning;
 
     [ObservableProperty]
@@ -74,6 +76,7 @@ public sealed partial class MainViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(RescanCommand))]
     [NotifyCanExecuteChangedFor(nameof(CleanOrphanedCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeepCleanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAllCachesCommand))]
     private bool _IsCleaning;
 
     public bool IsBusy => IsScanning || IsCleaning;
@@ -737,6 +740,7 @@ public sealed partial class MainViewModel : ViewModelBase
             ? $"{ByteSize.Format(_CachesTotalBytes)} across {DeveloperCaches.Count} locations"
             : "No developer caches found.";
         UpdateCombinedTotal();
+        ClearAllCachesCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -757,9 +761,11 @@ public sealed partial class MainViewModel : ViewModelBase
         var confirmed = await _Dialogs.ConfirmAsync(new ConfirmRequest
         {
             Title = $"Clear {cache.Name}",
-            Message = "DietNet will run the following official command:",
-            CommandText = cache.CleanupCommand,
-            Consequence = "Packages will be re-downloaded the next time a project restores. This does not affect installed workloads.",
+            Message = cache.Cache.ClearPath is null
+                ? "DietNet will run the following official command:"
+                : "DietNet will delete everything inside this folder:",
+            CommandText = cache.Cache.ClearPath ?? cache.CleanupCommand,
+            Consequence = cache.Cache.ClearConsequence,
             ConfirmLabel = "Clear cache",
             IsDestructive = true,
         });
@@ -769,21 +775,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
         IsCleaning = true;
         IsLogVisible = true;
-        AppendLog($"$ {cache.CleanupCommand}", LogKind.Info);
-
         try
         {
-            var result = await _Cli.RunAsync(
-                _Installation.RootPath, cache.Cache.ClearArguments!,
-                onOutput: line => PostLog(line, LogKind.Output),
-                onError: line => PostLog(line, LogKind.Error));
-
-            AppendLog(result.Success ? "Cache cleared." : $"Exited with code {result.ExitCode}.",
-                result.Success ? LogKind.Success : LogKind.Error);
-        }
-        catch (Exception ex)
-        {
-            AppendLog($"Error: {ex.Message}", LogKind.Error);
+            await ClearCacheCoreAsync(cache.Cache.ClearPath, cache.Cache.ClearArguments);
         }
         finally
         {
@@ -791,6 +785,104 @@ public sealed partial class MainViewModel : ViewModelBase
         }
 
         await RescanAsync();
+    }
+
+    /// <summary>NuGet's own "clear everything" — also covers its temp and plugin caches.</summary>
+    private const string _NuGetClearAllArguments = "nuget locals all --clear";
+
+    private bool CanClearAllCaches => !IsBusy && DeveloperCaches.Any(c => c.SupportsInAppClear);
+
+    [RelayCommand(CanExecute = nameof(CanClearAllCaches))]
+    private async Task ClearAllCachesAsync()
+    {
+        if (_Installation is null || IsBusy)
+            return;
+
+        var targets = DeveloperCaches.Where(c => c.SupportsInAppClear).ToList();
+        if (targets.Count == 0)
+            return;
+
+        var folders = targets.Where(c => c.Cache.ClearPath is not null).Select(c => c.Cache.ClearPath!).ToList();
+        var clearsNuGet = targets.Any(c => c.Cache.ClearArguments is not null);
+
+        var steps = new List<string>();
+        if (clearsNuGet)
+            steps.Add($"dotnet {_NuGetClearAllArguments}");
+        steps.AddRange(folders.Select(f => $"delete contents of {f}"));
+
+        var confirmed = await _Dialogs.ConfirmAsync(new ConfirmRequest
+        {
+            Title = "Clear all developer caches",
+            Message = $"DietNet will clear {targets.Count} caches " +
+                      $"({ByteSize.Format(targets.Sum(c => c.Cache.SizeBytes))}):",
+            CommandText = string.Join(Environment.NewLine, steps),
+            Consequence =
+                "Packages are re-downloaded on the next restore and build tools rebuild their intermediates. " +
+                "Installs (Android SDK, emulators, global tools, Xcode archives) and the Android debug keystore are not touched.",
+            ConfirmLabel = "Clear all",
+            IsDestructive = true,
+        });
+
+        if (!confirmed)
+            return;
+
+        var before = _CachesTotalBytes;
+        var allSucceeded = true;
+        IsCleaning = true;
+        IsLogVisible = true;
+        try
+        {
+            if (clearsNuGet)
+                allSucceeded &= await ClearCacheCoreAsync(null, _NuGetClearAllArguments);
+            foreach (var folder in folders)
+                allSucceeded &= await ClearCacheCoreAsync(folder, null);
+        }
+        finally
+        {
+            IsCleaning = false;
+        }
+
+        await RescanAsync();
+
+        var reclaimed = before - _CachesTotalBytes;
+        var summary = reclaimed > 0 ? $"Reclaimed {ByteSize.Format(reclaimed)}." : "No measurable space was reclaimed.";
+        if (!allSucceeded)
+            summary += " Some items were in use and were skipped. Close Visual Studio / IDEs and try again. See the log for details.";
+        await _Dialogs.ShowMessageAsync("Caches cleared", summary, isError: !allSucceeded);
+    }
+
+    /// <summary>
+    /// Clears one cache, either by emptying <paramref name="clearPath"/> or by running
+    /// <c>dotnet <paramref name="clearArguments"/></c>. Logs progress; never throws.
+    /// </summary>
+    /// <returns>True when everything was cleared.</returns>
+    private async Task<bool> ClearCacheCoreAsync(string? clearPath, string? clearArguments)
+    {
+        AppendLog(clearPath is null ? $"$ dotnet {clearArguments}" : $"Deleting contents of {clearPath}", LogKind.Info);
+        try
+        {
+            if (clearPath is not null)
+            {
+                var failed = await Task.Run(() => ExternalCacheService.DeleteFolderContents(clearPath));
+                AppendLog(failed == 0 ? "Cache cleared." : $"Cache cleared; {failed} item(s) in use were skipped.",
+                    failed == 0 ? LogKind.Success : LogKind.Error);
+                return failed == 0;
+            }
+
+            var result = await _Cli.RunAsync(
+                _Installation!.RootPath, clearArguments!,
+                onOutput: line => PostLog(line, LogKind.Output),
+                onError: line => PostLog(line, LogKind.Error));
+
+            AppendLog(result.Success ? "Cache cleared." : $"Exited with code {result.ExitCode}.",
+                result.Success ? LogKind.Success : LogKind.Error);
+            return result.Success;
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"Error: {ex.Message}", LogKind.Error);
+            return false;
+        }
     }
 
     // ---------------------------------------------------------------------

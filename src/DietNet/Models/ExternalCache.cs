@@ -16,11 +16,17 @@ public sealed class ExternalCache
     /// <summary>A copyable shell command that safely clears this cache (FR-6.2).</summary>
     public required string CleanupCommand { get; init; }
 
-    /// <summary>When true, DietNet can clear it in-app via an official CLI (never raw deletes).</summary>
-    public bool SupportsInAppClear { get; init; }
+    /// <summary>True when DietNet can clear it in-app, via <see cref="ClearArguments"/> or <see cref="ClearPath"/>.</summary>
+    public bool SupportsInAppClear => ClearArguments is not null || ClearPath is not null;
 
     /// <summary>dotnet arguments for the in-app clear (when supported).</summary>
     public string? ClearArguments { get; init; }
+
+    /// <summary>A pure-cache folder whose contents DietNet deletes itself (the folder is kept).</summary>
+    public string? ClearPath { get; init; }
+
+    /// <summary>What the user loses by clearing, shown in the confirm dialog.</summary>
+    public string ClearConsequence { get; init; } = "";
 
     public ExternalCacheKind Kind { get; init; } = ExternalCacheKind.Other;
 }

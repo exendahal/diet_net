@@ -11,9 +11,9 @@ namespace DietNet.Services;
 
 /// <summary>
 /// Discovers developer caches that sit outside the dotnet root and measures their
-/// size. NuGet's global-packages cache can be cleared in-app via the official
-/// <c>dotnet nuget locals</c> command (still CLI-only, honouring NFR-2); Android and
-/// Xcode are informational with copyable commands.
+/// size. NuGet caches are cleared in-app via the official <c>dotnet nuget locals</c> command;
+/// pure-cache folders (Xamarin logs, Xcode DerivedData) are emptied in-app; installs
+/// (Android SDK, emulators, global tools, Xcode archives) only get copyable commands.
 /// </summary>
 public sealed class ExternalCacheService(IStorageScannerService scanner) : IExternalCacheService
 {
@@ -31,6 +31,61 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
         }));
 
         return present.OrderByDescending(c => c.SizeBytes).ToList();
+    }
+
+    /// <summary>
+    /// Deletes the files and subfolders inside <paramref name="path"/>, keeping the folder itself.
+    /// Links are removed without following them; read-only files are deleted too.
+    /// Items that cannot be deleted (in use, no permission) are skipped and counted.
+    /// </summary>
+    /// <param name="path">The cache folder to empty.</param>
+    /// <returns>The number of items that could not be deleted.</returns>
+    /// <exception cref="InvalidOperationException">The folder holds a signing key; nothing is deleted.</exception>
+    public static int DeleteFolderContents(string path)
+    {
+        // A cache never holds signing keys. If one is found, the path is wrong: delete nothing.
+        var all = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
+        var key = Directory.EnumerateFiles(path, "*", all).FirstOrDefault(IsSigningKey);
+        if (key is not null)
+            throw new InvalidOperationException($"Refusing to clear {path}: it contains the signing key {key}.");
+
+        return DeleteContents(path);
+    }
+
+    private static readonly string[] _SigningKeyExtensions = [".keystore", ".jks", ".p12", ".pfx", ".keyinfo", ".mobileprovision", ".snk"];
+
+    private static bool IsSigningKey(string file) =>
+        _SigningKeyExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+
+    private static int DeleteContents(string path)
+    {
+        var failed = 0;
+        foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos())
+        {
+            try
+            {
+                var isLink = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+                if (entry is DirectoryInfo dir && !isLink)
+                {
+                    var inner = DeleteContents(dir.FullName);
+                    if (inner > 0)
+                    {
+                        failed += inner;
+                        continue;
+                    }
+                }
+
+                if (!isLink && (entry.Attributes & FileAttributes.ReadOnly) != 0)
+                    entry.Attributes &= ~FileAttributes.ReadOnly;
+
+                entry.Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed++;
+            }
+        }
+        return failed;
     }
 
     private static List<ExternalCache> BuildCandidates()
@@ -54,8 +109,60 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
             Exists = Directory.Exists(nugetPath),
             Kind = ExternalCacheKind.NuGet,
             CleanupCommand = "dotnet nuget locals global-packages --clear",
-            SupportsInAppClear = true,
             ClearArguments = "nuget locals global-packages --clear",
+            ClearConsequence = "Packages will be re-downloaded the next time a project restores. This does not affect installed workloads.",
+        });
+
+        // ---- NuGet HTTP cache ----
+        var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var httpCachePath = Environment.GetEnvironmentVariable("NUGET_HTTP_CACHE_PATH");
+        if (string.IsNullOrWhiteSpace(httpCachePath))
+        {
+            var nugetData = isWindows ? Path.Combine(localData, "NuGet") : Path.Combine(home, ".local", "share", "NuGet");
+            httpCachePath = Path.Combine(nugetData, "v3-cache");
+            if (!Directory.Exists(httpCachePath))
+                httpCachePath = Path.Combine(nugetData, "http-cache");
+        }
+
+        caches.Add(new ExternalCache
+        {
+            Name = "NuGet HTTP cache",
+            Description = "Cached NuGet feed responses and package downloads",
+            Path = httpCachePath,
+            Exists = Directory.Exists(httpCachePath),
+            Kind = ExternalCacheKind.NuGet,
+            CleanupCommand = "dotnet nuget locals http-cache --clear",
+            ClearArguments = "nuget locals http-cache --clear",
+            ClearConsequence = "Restores will query package feeds again. Installed packages are not affected.",
+        });
+
+        // ---- .NET global tools (installs, not a cache: uninstall per tool) ----
+        var toolsPath = Path.Combine(home, ".dotnet", "tools");
+        caches.Add(new ExternalCache
+        {
+            Name = ".NET global tools",
+            Description = "Tools installed with dotnet tool install -g (not a cache)",
+            Path = toolsPath,
+            Exists = Directory.Exists(toolsPath),
+            Kind = ExternalCacheKind.Other,
+            CleanupCommand = "dotnet tool uninstall -g <package-id>",
+        });
+
+        // ---- Xamarin / .NET for Android logs ----
+        // Only Logs is cleared: the parent folder holds "Mono for Android\debug.keystore",
+        // the key that signs debug APKs. Losing it forces an uninstall on every test device.
+        var xamarinPath = isWindows ? Path.Combine(localData, "Xamarin") : Path.Combine(home, ".local", "share", "Xamarin");
+        var xamarinLogs = Path.Combine(xamarinPath, "Logs");
+        caches.Add(new ExternalCache
+        {
+            Name = "Xamarin / Android logs",
+            Description = "Build and device logs. The debug signing keystore next to it is never touched",
+            Path = xamarinLogs,
+            Exists = Directory.Exists(xamarinLogs),
+            Kind = ExternalCacheKind.Android,
+            CleanupCommand = isWindows ? $"rmdir /s /q \"{xamarinLogs}\"" : $"rm -rf \"{xamarinLogs}\"",
+            ClearPath = xamarinLogs,
+            ClearConsequence = "Old build and device logs are deleted. The debug keystore is kept.",
         });
 
         // ---- Android SDK ----
@@ -78,7 +185,6 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
             Exists = Directory.Exists(androidHome),
             Kind = ExternalCacheKind.Android,
             CleanupCommand = $"\"{Path.Combine(androidHome, "cmdline-tools", "latest", "bin", "sdkmanager")}\" --uninstall <package>",
-            SupportsInAppClear = false,
         });
 
         // ---- Android AVD emulator images ----
@@ -94,7 +200,6 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
             Exists = Directory.Exists(avdHome),
             Kind = ExternalCacheKind.Android,
             CleanupCommand = "avdmanager delete avd -n <name>",
-            SupportsInAppClear = false,
         });
 
         // ---- Xcode (macOS only) ----
@@ -109,7 +214,6 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
                 Exists = Directory.Exists(archives),
                 Kind = ExternalCacheKind.Xcode,
                 CleanupCommand = "rm -rf ~/Library/Developer/Xcode/Archives/*",
-                SupportsInAppClear = false,
             });
 
             var derived = Path.Combine(home, "Library", "Developer", "Xcode", "DerivedData");
@@ -121,7 +225,8 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
                 Exists = Directory.Exists(derived),
                 Kind = ExternalCacheKind.Xcode,
                 CleanupCommand = "rm -rf ~/Library/Developer/Xcode/DerivedData/*",
-                SupportsInAppClear = false,
+                ClearPath = derived,
+                ClearConsequence = "Xcode rebuilds its intermediates and indexes on the next build.",
             });
 
             var simulators = Path.Combine(home, "Library", "Developer", "CoreSimulator", "Devices");
@@ -133,7 +238,6 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
                 Exists = Directory.Exists(simulators),
                 Kind = ExternalCacheKind.Xcode,
                 CleanupCommand = "xcrun simctl delete unavailable",
-                SupportsInAppClear = false,
             });
         }
 
