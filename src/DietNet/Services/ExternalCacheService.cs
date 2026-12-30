@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using DietNet.Models;
@@ -12,7 +13,7 @@ namespace DietNet.Services;
 /// <summary>
 /// Discovers developer caches that sit outside the dotnet root and measures their
 /// size. NuGet caches are cleared in-app via the official <c>dotnet nuget locals</c> command;
-/// pure-cache folders (Xamarin logs, Xcode DerivedData) are emptied in-app; installs
+/// pure-cache folders (Xamarin logs, setup leftovers, Xcode DerivedData) are emptied in-app; installs
 /// (Android SDK, emulators, global tools, Xcode archives) only get copyable commands.
 /// </summary>
 public sealed class ExternalCacheService(IStorageScannerService scanner) : IExternalCacheService
@@ -87,6 +88,51 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
         }
         return failed;
     }
+
+    private const string _DotnetSetupFolder = "dotnet-sdk-advertising-temp";
+
+    /// <summary>
+    /// Finds the randomly named temp folders where Visual Studio and .NET setup leave their downloaded installers.
+    /// A folder counts only when everything in it is a setup package, and nothing was added in the last day,
+    /// so a running setup and other programs' temp files are left alone.
+    /// </summary>
+    /// <param name="tempPath">The user's temp folder.</param>
+    /// <param name="utcNow">The current time.</param>
+    /// <returns>One clearable cache per folder.</returns>
+    public static IEnumerable<ExternalCache> FindSetupLeftovers(string tempPath, DateTime utcNow)
+    {
+        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var all = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint, RecurseSubdirectories = true };
+
+        foreach (var folder in new DirectoryInfo(tempPath).EnumerateDirectories("*", options))
+        {
+            if (utcNow - folder.LastWriteTimeUtc < TimeSpan.FromDays(1))
+                continue;
+
+            // Links count too, and never match, so a folder that holds one is skipped.
+            var entries = folder.EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }).ToList();
+            var isDotnet = entries.Count == 1 && IsPlainFolder(entries[0]) && entries[0].Name == _DotnetSetupFolder;
+            var isVisualStudio = entries.Count > 0 && entries.All(e => IsPlainFolder(e) && Regex.IsMatch(e.Name, @"\.[0-9A-F]{20}$"));
+
+            if ((!isDotnet && !isVisualStudio) || !folder.EnumerateFiles("*", all).Any())
+                continue;
+
+            yield return new ExternalCache
+            {
+                Name = isDotnet ? ".NET setup leftovers" : "Visual Studio setup leftovers",
+                Description = $"Installers left in Temp by an update on {folder.LastWriteTime:yyyy-MM-dd}",
+                Path = folder.FullName,
+                Exists = true,
+                Kind = ExternalCacheKind.Other,
+                CleanupCommand = $"rmdir /s /q \"{folder.FullName}\"",
+                ClearPath = folder.FullName,
+                ClearConsequence = "Setup downloads these again if it needs them. Installed SDKs, workloads and Visual Studio are not affected.",
+            };
+        }
+    }
+
+    private static bool IsPlainFolder(FileSystemInfo entry) =>
+        entry is DirectoryInfo && (entry.Attributes & FileAttributes.ReparsePoint) == 0;
 
     private static List<ExternalCache> BuildCandidates()
     {
@@ -164,6 +210,10 @@ public sealed class ExternalCacheService(IStorageScannerService scanner) : IExte
             ClearPath = xamarinLogs,
             ClearConsequence = "Old build and device logs are deleted. The debug keystore is kept.",
         });
+
+        // ---- Visual Studio and .NET setup leftovers (Windows only) ----
+        if (isWindows)
+            caches.AddRange(FindSetupLeftovers(Path.GetTempPath(), DateTime.UtcNow));
 
         // ---- Android SDK ----
         var androidHome = Environment.GetEnvironmentVariable("ANDROID_HOME")
